@@ -21,6 +21,7 @@ path = [
   ".config/nextest.toml",
   ".gitignore",
   ".github/CODEOWNERS",
+  ".github/dependabot.yml",
   ".github/workflows/docker.yml",
   ".github/workflows/main.yml",
   ".github/workflows/rust-workflow.yml",
