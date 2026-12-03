@@ -17,7 +17,6 @@ path = [
   "Dockerfile",
   "config.sample.yaml",
   "docker-compose.yml",
-  "renovate.json",
   ".codecov.yaml",
   ".config/nextest.toml",
   ".gitignore",
