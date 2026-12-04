@@ -22,7 +22,7 @@ use std::{fmt, net::IpAddr, path::PathBuf};
 
 use a2::PushType;
 use config::{Config, ConfigError, Environment, File};
-use firebae_cm::{LightSettings, NotificationPriority, Visibility};
+use firebae_cm::{Color, LightSettings, NotificationPriority, Visibility};
 use rust_telemetry::config::OtelConfig;
 use serde::{Deserialize, Deserializer, de};
 
@@ -73,6 +73,7 @@ pub struct FcmNotificationAndroid {
 	/// notification.
 	pub default_sound: Option<bool>,
 	/// Set the relative priority for this notification
+	#[serde(default, deserialize_with = "deserialize_fcm_enum")]
 	pub notification_priority: Option<NotificationPriority>,
 	/// If set to true, use the Android framework's default vibrate pattern for
 	/// the notification.
@@ -80,15 +81,92 @@ pub struct FcmNotificationAndroid {
 	/// If set to true, use the Android framework's default LED light settings
 	/// for the notification.
 	pub default_light_settings: Option<bool>,
-	/// Set the vibration pattern to use.
-	pub vibrate_timings: Option<Vec<String>>,
+	/// Set the vibration pattern to use, as durations like `"0.5s"`; parsed to
+	/// seconds.
+	#[serde(default, deserialize_with = "deserialize_durations")]
+	pub vibrate_timings: Option<Vec<f64>>,
 	/// Set the Notification.visibility of the notification.
+	#[serde(default, deserialize_with = "deserialize_fcm_enum")]
 	pub visibility: Option<Visibility>,
 	/// Settings to control the notification's LED.
+	#[serde(default, deserialize_with = "deserialize_light_settings")]
 	pub light_settings: Option<LightSettings>,
 	/// Contains the URL of an image that is going to be displayed in a
 	/// notification.
 	pub image: Option<String>,
+}
+
+/// Deserializes an FCM enum in any case. FCM expects the protobuf names
+/// (`PRIORITY_HIGH`), which firebae-cm uses since 0.5, while configurations
+/// written for older versions use snake case (`priority_high`).
+fn deserialize_fcm_enum<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+	D: Deserializer<'de>,
+	T: Deserialize<'de>,
+{
+	Option::<String>::deserialize(deserializer)?
+		.map(|value| T::deserialize(de::value::StringDeserializer::new(value.to_uppercase())))
+		.transpose()
+}
+
+/// Parses a duration like `"3.5s"` into seconds.
+fn parse_duration<E: de::Error>(duration: &str) -> Result<f64, E> {
+	duration
+		.strip_suffix('s')
+		.and_then(|seconds| seconds.parse::<f64>().ok())
+		.filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+		.ok_or_else(|| {
+			de::Error::custom(format!(
+				"invalid duration {duration:?}, expected a non-negative number of seconds, e.g. \"0.5s\""
+			))
+		})
+}
+
+/// Deserializes protobuf durations like `"3.5s"` into seconds
+fn deserialize_durations<'de, D>(deserializer: D) -> Result<Option<Vec<f64>>, D::Error>
+where
+	D: Deserializer<'de>,
+{
+	Option::<Vec<String>>::deserialize(deserializer)?
+		.map(|durations| durations.iter().map(|duration| parse_duration(duration)).collect())
+		.transpose()
+}
+
+/// Deserializes [`LightSettings`], which firebae-cm requires all three fields
+/// of since 0.5, from configurations that may set only some of them.
+/// A missing field keeps the meaning it had.
+fn deserialize_light_settings<'de, D>(deserializer: D) -> Result<Option<LightSettings>, D::Error>
+where
+	D: Deserializer<'de>,
+{
+	/// The light settings as a configuration spells them, every field optional.
+	#[derive(Deserialize)]
+	struct LightSettingsConfig {
+		/// The colour of the LED.
+		#[serde(default)]
+		color: Option<Color>,
+		/// How long the LED stays on, as a duration like `"1s"`.
+		#[serde(default)]
+		light_on_duration: Option<String>,
+		/// How long the LED stays off, as a duration like `"0.5s"`.
+		#[serde(default)]
+		light_off_duration: Option<String>,
+	}
+
+	/// Seconds of a configured duration, zero when it was left out.
+	fn seconds<E: de::Error>(duration: Option<String>) -> Result<f64, E> {
+		duration.as_deref().map(parse_duration).transpose().map(Option::unwrap_or_default)
+	}
+
+	Option::<LightSettingsConfig>::deserialize(deserializer)?
+		.map(|settings| {
+			Ok(LightSettings::new(
+				settings.color.unwrap_or_default(),
+				seconds(settings.light_on_duration)?,
+				seconds(settings.light_off_duration)?,
+			))
+		})
+		.transpose()
 }
 
 /// Hedwig configuration

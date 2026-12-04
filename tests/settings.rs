@@ -4,13 +4,14 @@
 
 use std::{fs, path::PathBuf};
 
+use firebae_cm::{Color, LightSettings, NotificationPriority, Visibility};
 use matrix_hedwig::settings;
 use tempfile::Builder as TempFileBuilder;
 
 /// Writes `config` to a temporary yaml file and loads it with the APNS
 /// environment overrides unset, so the ambient environment can't influence the
 /// result.
-fn load_config(config: &str) -> settings::Settings {
+fn try_load_config(config: &str) -> Result<settings::Settings, String> {
 	let config_file = TempFileBuilder::new().suffix(".yaml").tempfile().unwrap();
 	fs::write(config_file.path(), config).unwrap();
 
@@ -23,7 +24,12 @@ fn load_config(config: &str) -> settings::Settings {
 		],
 		|| settings::Settings::load(config_file.path().to_str().unwrap()),
 	)
-	.unwrap()
+	.map_err(|err| err.to_string())
+}
+
+/// [`try_load_config`] for configurations that are expected to load.
+fn load_config(config: &str) -> settings::Settings {
+	try_load_config(config).unwrap()
 }
 
 /// Loads `config.sample.yaml` with the given settings removed, so configs
@@ -118,4 +124,103 @@ fn empty_apns_setting_is_reported_as_missing() {
 
 	let error = settings.hedwig.apns_credentials().unwrap_err();
 	assert_eq!(error.missing, vec!["apns_team_id"]);
+}
+
+/// Loads `config.sample.yaml` with the given Android notification settings
+/// replaced.
+fn load_sample_with_android(replacements: &[(&str, &str)]) -> Result<settings::Settings, String> {
+	let mut config = fs::read_to_string("config.sample.yaml").unwrap();
+	for (setting, value) in replacements {
+		config = config.replace(&format!("{setting}: null"), &format!("{setting}: {value}"));
+	}
+
+	try_load_config(&config)
+}
+
+#[test]
+/// FCM enums load in the snake case older configs use as well as in the
+/// protobuf names FCM expects, and vibrate timings load as seconds.
+fn android_notification_settings_load_in_any_case() {
+	for (priority, visibility) in [("priority_high", "public"), ("PRIORITY_HIGH", "PUBLIC")] {
+		let settings = load_sample_with_android(&[
+			("notification_priority", priority),
+			("visibility", visibility),
+			("vibrate_timings", r#"["0.5s", "1s"]"#),
+		])
+		.unwrap();
+		let android = settings.hedwig.notification_android;
+
+		assert_eq!(android.notification_priority, Some(NotificationPriority::PriorityHigh));
+		assert_eq!(android.visibility, Some(Visibility::Public));
+		assert_eq!(android.vibrate_timings, Some(vec![0.5, 1.0]));
+	}
+}
+
+#[test]
+/// A vibrate timing that is not a duration fails at startup, not per push.
+fn invalid_vibrate_timings_fail_to_load() {
+	let err = load_sample_with_android(&[("vibrate_timings", r#"["500ms"]"#)]).unwrap_err();
+	assert!(err.contains("invalid duration"), "{err}");
+}
+
+#[test]
+/// Durations FCM cannot represent are rejected at startup too.
+fn unrepresentable_vibrate_timings_fail_to_load() {
+	for timing in ["-1s", "NaNs", "infs"] {
+		let err = load_sample_with_android(&[("vibrate_timings", &format!(r#"["{timing}"]"#))])
+			.unwrap_err();
+		assert!(err.contains("invalid duration"), "{timing} loaded: {err}");
+	}
+}
+
+#[test]
+/// Light settings load with all three fields set.
+fn light_settings_load() {
+	let settings = load_sample_with_android(&[(
+		"light_settings",
+		r#"{color: {red: 1.0, green: 0.0, blue: 0.0}, light_on_duration: "1s", light_off_duration: "0.5s"}"#,
+	)])
+	.unwrap();
+
+	assert_eq!(
+		settings.hedwig.notification_android.light_settings,
+		Some(LightSettings::new(Color::rgb(1.0, 0.0, 0.0), 1.0, 0.5))
+	);
+}
+
+#[test]
+/// firebae-cm requires all three light settings since 0.5, but configurations
+/// written against older versions set only some of them and still have to
+/// load.
+fn partial_light_settings_still_load() {
+	let only_color = load_sample_with_android(&[(
+		"light_settings",
+		r#"{color: {red: 1.0, green: 0.0, blue: 0.0}}"#,
+	)])
+	.unwrap();
+	assert_eq!(
+		only_color.hedwig.notification_android.light_settings,
+		Some(LightSettings::new(Color::rgb(1.0, 0.0, 0.0), 0.0, 0.0))
+	);
+
+	let only_durations = load_sample_with_android(&[(
+		"light_settings",
+		r#"{light_on_duration: "1s", light_off_duration: "0.5s"}"#,
+	)])
+	.unwrap();
+	assert_eq!(
+		only_durations.hedwig.notification_android.light_settings,
+		Some(LightSettings::new(Color::new(), 1.0, 0.5))
+	);
+}
+
+#[test]
+/// A light settings duration that is not a duration fails at startup.
+fn invalid_light_settings_duration_fails_to_load() {
+	let err = load_sample_with_android(&[(
+		"light_settings",
+		r#"{light_on_duration: "1", light_off_duration: "0.5s"}"#,
+	)])
+	.unwrap_err();
+	assert!(err.contains("invalid duration"), "{err}");
 }

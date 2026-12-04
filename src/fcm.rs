@@ -27,7 +27,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use firebae_cm::{Message, MessageBody};
+use firebae_cm::{Client, Message, MessageBody};
 use gcp_auth::TokenProvider;
 
 use crate::error::HedwigError;
@@ -42,6 +42,9 @@ pub trait FcmSender: Debug {
 
 /// Default implementation for FcmSender
 pub struct FcmSenderImpl {
+	/// The http client talking to fcm.
+	/// Built once and reused for every push.
+	client: Client,
 	/// The authentication manager for refreshing tokens when needed
 	provider: Arc<dyn TokenProvider>,
 	/// The project id of the fcm project
@@ -56,7 +59,11 @@ impl Debug for FcmSenderImpl {
 
 impl FcmSenderImpl {
 	/// Create new fcm sender from the path to a service-account fcm token
-	pub async fn new(credentials_file_path: &PathBuf) -> Result<Self, gcp_auth::Error> {
+	///
+	/// # Errors
+	///
+	/// If the fcm credentials cannot be read or the http client cannot be built.
+	pub async fn new(credentials_file_path: &PathBuf) -> Result<Self, HedwigError> {
 		// gcp_auth will read this env var.
 		// TODO: find a way to not need the `unsafe` block.
 		// SAFETY: `set_var` is sound only if no other thread is concurrently
@@ -67,17 +74,21 @@ impl FcmSenderImpl {
 		unsafe {
 			set_var("GOOGLE_APPLICATION_CREDENTIALS", credentials_file_path);
 		}
+		// firebae-cm's reqwest brings in aws-lc-rs and gcp_auth brings in ring, so
+		// rustls cannot pick a process-wide crypto provider on its own and
+		// gcp_auth's client would panic. Errors only if one is installed already.
+		let _ = rustls::crypto::ring::default_provider().install_default();
+		let client = Client::new()?;
 		let provider = gcp_auth::provider().await?;
 		let project_id: String = provider.project_id().await?.to_string();
 
-		Ok(Self { provider, project_id })
+		Ok(Self { client, provider, project_id })
 	}
 }
 
 #[async_trait]
 impl FcmSender for FcmSenderImpl {
 	async fn send(&self, body: MessageBody) -> Result<String, HedwigError> {
-		let client = firebae_cm::Client::new();
 		let token = self
 			.provider
 			.token(&["https://www.googleapis.com/auth/firebase.messaging"])
@@ -85,6 +96,6 @@ impl FcmSender for FcmSenderImpl {
 			.map(|e| e.as_str().to_owned());
 		let message = Message::new(self.project_id.clone(), token?, body);
 
-		Ok(client.send(message).await?)
+		Ok(self.client.send(message).await?)
 	}
 }
