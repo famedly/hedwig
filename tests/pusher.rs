@@ -34,7 +34,7 @@ use axum::{
 	Router,
 	body::Body,
 	http::{
-		StatusCode,
+		Request, StatusCode,
 		header::{CONTENT_LENGTH, CONTENT_TYPE},
 	},
 };
@@ -289,7 +289,7 @@ async fn run_request(
 
 	let resp = service
 		.call(
-			axum::http::Request::post("/_matrix/push/v1/notify")
+			Request::post("/_matrix/push/v1/notify")
 				.header(CONTENT_TYPE, "application/json")
 				.header(CONTENT_LENGTH, body.len())
 				.body(Body::from(body))?,
@@ -303,7 +303,7 @@ async fn check_prom(
 	service: &mut Router,
 	filename: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
-	let resp = service.call(axum::http::Request::get("/metrics").body(Body::empty())?).await?;
+	let resp = service.call(Request::get("/metrics").body(Body::empty())?).await?;
 	let data = response_to_string(resp).await?;
 
 	let re = Regex::new(r"} [0-9]\.[0-9]+")?;
@@ -419,7 +419,7 @@ async fn bad_json() -> Result<(), Box<dyn std::error::Error>> {
 
 	let resp = service
 		.call(
-			axum::http::Request::post("/_matrix/push/v1/notify")
+			Request::post("/_matrix/push/v1/notify")
 				.header(CONTENT_TYPE, "application/json")
 				.header(CONTENT_LENGTH, body.len())
 				.body(Body::from(body))?,
@@ -453,7 +453,7 @@ async fn push_body_limit() -> Result<(), Box<dyn std::error::Error>> {
 
 	let resp = service
 		.call(
-			axum::http::Request::post("/_matrix/push/v1/notify")
+			Request::post("/_matrix/push/v1/notify")
 				.header(CONTENT_TYPE, "application/json")
 				.header(CONTENT_LENGTH, body.len())
 				.body(Body::from(body))?,
@@ -809,7 +809,7 @@ async fn panic_handler() -> Result<(), Box<dyn std::error::Error>> {
 	))?;
 	let resp = service
 		.call(
-			axum::http::Request::post("/_matrix/push/v1/notify")
+			Request::post("/_matrix/push/v1/notify")
 				.header(CONTENT_TYPE, "application/json")
 				.header(CONTENT_LENGTH, body.len())
 				.body(Body::from(body))?,
