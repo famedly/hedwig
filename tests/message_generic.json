@@ -5,13 +5,21 @@
 		"body": "read the notification pls :c"
 	},
 	"android": {
-		"priority": "high",
+		"priority": "HIGH",
 		"notification": {
 			"icon": "notifications_icon",
 			"sound": "default",
 			"tag": "org.matrix.default_notification",
 			"click_action": "FLUTTER_NOTIFICATION_CLICK",
-			"channel_id": "org.matrix.app.message"
+			"channel_id": "org.matrix.app.message",
+			"notification_priority": "PRIORITY_HIGH",
+			"vibrate_timings": ["0.5s", "1s"],
+			"visibility": "PUBLIC",
+			"light_settings": {
+				"color": { "red": 1.0, "green": 0.0, "blue": 0.0 },
+				"light_on_duration": "1s",
+				"light_off_duration": "0.5s"
+			}
 		},
 		"direct_boot_ok": false
 	},

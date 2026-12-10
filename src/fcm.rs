@@ -46,6 +46,8 @@ pub struct FcmSenderImpl {
 	provider: Arc<dyn TokenProvider>,
 	/// The project id of the fcm project
 	project_id: String,
+	/// The FCM client, shared across all pushes.
+	client: firebae_cm::Client,
 }
 
 impl Debug for FcmSenderImpl {
@@ -56,7 +58,7 @@ impl Debug for FcmSenderImpl {
 
 impl FcmSenderImpl {
 	/// Create new fcm sender from the path to a service-account fcm token
-	pub async fn new(credentials_file_path: &PathBuf) -> Result<Self, gcp_auth::Error> {
+	pub async fn new(credentials_file_path: &PathBuf) -> Result<Self, HedwigError> {
 		// gcp_auth will read this env var.
 		// TODO: find a way to not need the `unsafe` block.
 		// SAFETY: `set_var` is sound only if no other thread is concurrently
@@ -70,14 +72,15 @@ impl FcmSenderImpl {
 		let provider = gcp_auth::provider().await?;
 		let project_id: String = provider.project_id().await?.to_string();
 
-		Ok(Self { provider, project_id })
+		let client = firebae_cm::Client::new()?;
+
+		Ok(Self { provider, project_id, client })
 	}
 }
 
 #[async_trait]
 impl FcmSender for FcmSenderImpl {
 	async fn send(&self, body: MessageBody) -> Result<String, HedwigError> {
-		let client = firebae_cm::Client::new();
 		let token = self
 			.provider
 			.token(&["https://www.googleapis.com/auth/firebase.messaging"])
@@ -85,6 +88,6 @@ impl FcmSender for FcmSenderImpl {
 			.map(|e| e.as_str().to_owned());
 		let message = Message::new(self.project_id.clone(), token?, body);
 
-		Ok(client.send(message).await?)
+		Ok(self.client.send(message).await?)
 	}
 }

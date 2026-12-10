@@ -39,7 +39,7 @@ use axum::{
 	},
 };
 use color_eyre::Report;
-use firebae_cm::{FcmError, MessageBody};
+use firebae_cm::{Color, FcmError, LightSettings, MessageBody, NotificationPriority, Visibility};
 use matrix_hedwig::{
 	api::{AppState, create_router},
 	apns::APNSSender,
@@ -69,6 +69,7 @@ impl FcmSender for FakeFcmSender {
 				code: 0,
 				status: "Bad Request".to_owned(),
 				message: "blubb".to_owned(),
+				details: Vec::new(),
 			})
 			.into())
 		} else {
@@ -133,12 +134,12 @@ fn setup_server_with_voip_app_id(
 				event_time: None,
 				local_only: None,
 				default_sound: None,
-				notification_priority: None,
+				notification_priority: Some(NotificationPriority::PriorityHigh),
 				default_vibrate_timings: None,
 				default_light_settings: None,
-				vibrate_timings: None,
-				visibility: None,
-				light_settings: None,
+				vibrate_timings: Some(vec![0.5, 1.0]),
+				visibility: Some(Visibility::Public),
+				light_settings: Some(LightSettings::new(Color::rgb(1.0, 0.0, 0.0), 1.0, 0.5)),
 				image: None,
 			},
 			notification_click_action: "FLUTTER_NOTIFICATION_CLICK".to_owned(),
@@ -552,7 +553,7 @@ async fn many_requests() -> Result<(), Box<dyn std::error::Error>> {
 
 	for _ in 1..100 {
 		run_request(&mut service, test_message(false, dev.clone())).await?;
-		fcm_rx.recv().await.unwrap();
+		let _ = fcm_rx.recv().await.unwrap();
 	}
 
 	Ok(())
