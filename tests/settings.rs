@@ -4,13 +4,14 @@
 
 use std::{fs, path::PathBuf};
 
+use firebae_cm::{NotificationPriority, Visibility};
 use matrix_hedwig::settings;
 use tempfile::Builder as TempFileBuilder;
 
 /// Writes `config` to a temporary yaml file and loads it with the APNS
 /// environment overrides unset, so the ambient environment can't influence the
 /// result.
-fn load_config(config: &str) -> settings::Settings {
+fn try_load_config(config: &str) -> Result<settings::Settings, String> {
 	let config_file = TempFileBuilder::new().suffix(".yaml").tempfile().unwrap();
 	fs::write(config_file.path(), config).unwrap();
 
@@ -23,7 +24,24 @@ fn load_config(config: &str) -> settings::Settings {
 		],
 		|| settings::Settings::load(config_file.path().to_str().unwrap()),
 	)
-	.unwrap()
+	.map_err(|error| error.to_string())
+}
+
+/// [`try_load_config`] for configurations that are expected to load.
+fn load_config(config: &str) -> settings::Settings {
+	try_load_config(config).unwrap()
+}
+
+/// Loads `config.sample.yaml` with the given `setting: null` lines replaced,
+/// so optional settings can be exercised without a near-duplicate of the
+/// sample config.
+fn load_sample_with(replacements: &[(&str, &str)]) -> Result<settings::Settings, String> {
+	let mut config = fs::read_to_string("config.sample.yaml").unwrap();
+	for (setting, value) in replacements {
+		config = config.replace(&format!("{setting}: null"), &format!("{setting}: {value}"));
+	}
+
+	try_load_config(&config)
 }
 
 /// Loads `config.sample.yaml` with the given settings removed, so configs
@@ -118,4 +136,33 @@ fn empty_apns_setting_is_reported_as_missing() {
 
 	let error = settings.hedwig.apns_credentials().unwrap_err();
 	assert_eq!(error.missing, vec!["apns_team_id"]);
+}
+
+#[test]
+/// FCM enums load in the snake case configs written for firebae-cm 0.4 as
+/// well as in the protobuf names 0.5 spells.
+fn android_notification_settings_load_as_older_configs_spell_them() {
+	for (priority, visibility) in [("priority_high", "public"), ("PRIORITY_HIGH", "PUBLIC")] {
+		let android = load_sample_with(&[
+			("notification_priority", priority),
+			("visibility", visibility),
+			("vibrate_timings", r#"["0.5s", "1s"]"#),
+		])
+		.unwrap()
+		.hedwig
+		.notification_android;
+
+		assert_eq!(android.notification_priority, Some(NotificationPriority::PriorityHigh));
+		assert_eq!(android.visibility, Some(Visibility::Public));
+		assert_eq!(android.vibrate_timings, Some(vec![0.5, 1.0]));
+	}
+}
+
+#[test]
+/// A vibrate timing that isn't a duration is refused at startup, rather than
+/// reaching FCM on every push.
+fn invalid_vibrate_timings_fail_to_load() {
+	let error = load_sample_with(&[("vibrate_timings", r#"["500ms"]"#)]).unwrap_err();
+
+	assert!(error.contains("invalid duration"), "{error}");
 }
