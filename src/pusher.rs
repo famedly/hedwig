@@ -27,7 +27,7 @@ use firebae_cm::{
 };
 use serde_json::json;
 use tokio::sync::Mutex;
-use tracing::debug;
+use tracing::{debug, warn};
 use uuid::Uuid;
 
 use crate::{
@@ -126,7 +126,15 @@ pub async fn push_notification_fcm(
 				android_notification = android_notification.ticker(v.clone());
 			}
 			if let Some(v) = config.event_time {
-				android_notification = android_notification.event_time(v)?;
+				// Only fails when the timestamp isn't representable as RFC 3339. Drop the
+				// field in that case instead of failing.
+				android_notification = match android_notification.clone().event_time(v) {
+					Ok(notification) => notification,
+					Err(error) => {
+						warn!(%error, "Ignoring `event_time`, it cannot be formatted as RFC 3339");
+						android_notification
+					}
+				};
 			}
 			if let Some(v) = config.default_sound {
 				android_notification = android_notification.default_sound(v);
@@ -164,7 +172,6 @@ pub async fn push_notification_fcm(
 				.direct_boot_ok(false)
 				.priority(AndroidMessagePriority::High);
 
-			let ios_config = ApnsConfig::new().headers(settings.hedwig.apns_headers.clone())?;
 			let aps = {
 				let mut aps = json!({
 					"badge": count,
@@ -185,7 +192,9 @@ pub async fn push_notification_fcm(
 				}
 				aps
 			};
-			let ios_config = ios_config.payload(json!({ "aps": aps }));
+			let ios_config = ApnsConfig::new()
+				.payload(json!({ "aps": aps }))
+				.headers(settings.hedwig.apns_headers.clone())?;
 
 			body = body.android(android_config).apns(ios_config);
 		}
@@ -203,7 +212,6 @@ pub async fn push_notification_fcm(
 
 			body = body.data(notification.data(device)?)?;
 
-			let ios_config = ApnsConfig::new();
 			let aps = {
 				let mut aps = json!({
 					"badge": count,
@@ -224,7 +232,7 @@ pub async fn push_notification_fcm(
 				}
 				aps
 			};
-			let ios_config = ios_config
+			let ios_config = ApnsConfig::new()
 				.payload(json!({ "aps": aps }))
 				.headers(settings.hedwig.apns_headers.clone())?;
 

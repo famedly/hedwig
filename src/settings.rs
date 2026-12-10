@@ -115,11 +115,16 @@ where
 			durations
 				.iter()
 				.map(|duration| {
-					duration.strip_suffix('s').and_then(|s| s.parse().ok()).ok_or_else(|| {
-						de::Error::custom(format!(
-							"invalid duration {duration:?}, expected seconds, e.g. \"0.5s\""
-						))
-					})
+					duration
+						.strip_suffix('s')
+						.and_then(|s| s.parse::<f64>().ok())
+						.filter(|seconds| seconds.is_finite())
+						.ok_or_else(|| {
+							de::Error::custom(format!(
+								"invalid duration {duration:?}, expected a finite number of \
+								 seconds, e.g. \"0.5s\""
+							))
+						})
 				})
 				.collect()
 		})
