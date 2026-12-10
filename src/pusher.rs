@@ -26,6 +26,7 @@ use firebae_cm::{
 	self, AndroidConfig, AndroidMessagePriority, AndroidNotification, ApnsConfig, MessageBody,
 };
 use serde_json::json;
+use time::UtcOffset;
 use tokio::sync::Mutex;
 use tracing::debug;
 use uuid::Uuid;
@@ -83,7 +84,7 @@ fn android_notification(settings: &Settings) -> Result<AndroidNotification, Hedw
 		android_notification = android_notification.ticker(v.clone());
 	}
 	if let Some(v) = config.event_time {
-		android_notification = android_notification.event_time(v)?;
+		android_notification = android_notification.event_time(v.to_offset(UtcOffset::UTC))?;
 	}
 	if let Some(v) = config.default_sound {
 		android_notification = android_notification.default_sound(v);

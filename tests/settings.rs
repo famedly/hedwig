@@ -4,14 +4,14 @@
 
 use std::{fs, path::PathBuf};
 
-use firebae_cm::{NotificationPriority, Visibility};
+use firebae_cm::{Color, LightSettings, NotificationPriority, Visibility};
 use matrix_hedwig::settings;
 use tempfile::Builder as TempFileBuilder;
 
 /// Writes `config` to a temporary yaml file and loads it with the APNS
 /// environment overrides unset, so the ambient environment can't influence the
 /// result.
-fn load_config(config: &str) -> settings::Settings {
+fn try_load_config(config: &str) -> Result<settings::Settings, String> {
 	let config_file = TempFileBuilder::new().suffix(".yaml").tempfile().unwrap();
 	fs::write(config_file.path(), config).unwrap();
 
@@ -24,7 +24,12 @@ fn load_config(config: &str) -> settings::Settings {
 		],
 		|| settings::Settings::load(config_file.path().to_str().unwrap()),
 	)
-	.unwrap()
+	.map_err(|err| err.to_string())
+}
+
+/// [`try_load_config`] for configurations that are expected to load.
+fn load_config(config: &str) -> settings::Settings {
+	try_load_config(config).unwrap()
 }
 
 /// Loads `config.sample.yaml` with the given settings removed, so configs
@@ -128,9 +133,8 @@ fn load_sample_with_android(replacements: &[(&str, &str)]) -> Result<settings::S
 	for (setting, value) in replacements {
 		config = config.replace(&format!("{setting}: null"), &format!("{setting}: {value}"));
 	}
-	let config_file = TempFileBuilder::new().suffix(".yaml").tempfile().unwrap();
-	fs::write(config_file.path(), config).unwrap();
-	settings::Settings::load(config_file.path().to_str().unwrap()).map_err(|err| err.to_string())
+
+	try_load_config(&config)
 }
 
 #[test]
@@ -157,4 +161,30 @@ fn android_notification_settings_load_in_any_case() {
 fn invalid_vibrate_timings_fail_to_load() {
 	let err = load_sample_with_android(&[("vibrate_timings", r#"["500ms"]"#)]).unwrap_err();
 	assert!(err.contains("invalid duration"), "{err}");
+}
+
+#[test]
+/// Durations FCM cannot represent are rejected at startup too.
+fn unrepresentable_vibrate_timings_fail_to_load() {
+	for timing in ["-1s", "NaNs", "infs"] {
+		let err = load_sample_with_android(&[("vibrate_timings", &format!(r#"["{timing}"]"#))])
+			.unwrap_err();
+		assert!(err.contains("invalid duration"), "{timing} loaded: {err}");
+	}
+}
+
+#[test]
+/// A complete `light_settings` block still loads as firebae-cm 0.5 spells it:
+/// a colour and the two durations as `"1s"` strings.
+fn light_settings_load() {
+	let settings = load_sample_with_android(&[(
+		"light_settings",
+		r#"{color: {red: 1.0, green: 0.0, blue: 0.0}, light_on_duration: "1s", light_off_duration: "0.5s"}"#,
+	)])
+	.unwrap();
+
+	assert_eq!(
+		settings.hedwig.notification_android.light_settings,
+		Some(LightSettings::new(Color::rgb(1.0, 0.0, 0.0), 1.0, 0.5))
+	);
 }

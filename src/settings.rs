@@ -88,7 +88,8 @@ pub struct FcmNotificationAndroid {
 	/// Set the Notification.visibility of the notification.
 	#[serde(default, deserialize_with = "deserialize_fcm_enum")]
 	pub visibility: Option<Visibility>,
-	/// Settings to control the notification's LED.
+	/// Settings to control the notification's LED. FCM requires all three of
+	/// `color`, `light_on_duration` and `light_off_duration`.
 	pub light_settings: Option<LightSettings>,
 	/// Contains the URL of an image that is going to be displayed in a
 	/// notification.
@@ -108,26 +109,26 @@ where
 		.transpose()
 }
 
+/// Parses a duration like `"3.5s"` into seconds.
+fn parse_duration<E: de::Error>(duration: &str) -> Result<f64, E> {
+	duration
+		.strip_suffix('s')
+		.and_then(|seconds| seconds.parse::<f64>().ok())
+		.filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+		.ok_or_else(|| {
+			de::Error::custom(format!(
+				"invalid duration {duration:?}, expected a non-negative number of seconds, e.g. \"0.5s\""
+			))
+		})
+}
+
 /// Deserializes protobuf durations like `"3.5s"` into seconds
 fn deserialize_durations<'de, D>(deserializer: D) -> Result<Option<Vec<f64>>, D::Error>
 where
 	D: Deserializer<'de>,
 {
 	Option::<Vec<String>>::deserialize(deserializer)?
-		.map(|durations| {
-			durations
-				.iter()
-				.map(|duration| {
-					duration.strip_suffix('s').and_then(|seconds| seconds.parse().ok()).ok_or_else(
-						|| {
-							de::Error::custom(format!(
-								"invalid duration {duration:?}, expected e.g. \"0.5s\""
-							))
-						},
-					)
-				})
-				.collect()
-		})
+		.map(|durations| durations.iter().map(|duration| parse_duration(duration)).collect())
 		.transpose()
 }
 
