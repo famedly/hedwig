@@ -8,7 +8,7 @@ This is a dead simple Push Gateway for a [Matrix.org](https://matrix.org) applic
 - Forwards notifications from the format `event_id_only`
 - Returns invalid push keys in the `rejected` response field
 - Health status endpoint at `GET /health`
-- Version endpoint at `GET /version`
+- Version endpoint at `GET /version`, and a `--version` flag printing the same version
 - Prometheus metrics at `GET /metrics`
 
 This project name aged badly, trans rights are human rights!
