@@ -31,16 +31,21 @@ mod settings;
 use color_eyre::{Report, eyre::WrapErr};
 use tracing::info;
 
-use crate::{apns::APNSSenderImpl, fcm::FcmSenderImpl};
+use crate::{api::VERSION, apns::APNSSenderImpl, fcm::FcmSenderImpl};
 
 #[tokio::main]
-// Need to be able to print errors before the logger is up
-#[allow(clippy::print_stderr)]
+// Need to be able to print errors before the logger is up, and the version
+#[allow(clippy::print_stderr, clippy::print_stdout)]
 async fn main() -> Result<(), Report> {
+	if std::env::args().skip(1).any(|arg| arg == "--version") {
+		println!("{VERSION}");
+		return Ok(());
+	}
+
 	// Complete failure if config file is missing
 	let settings = settings::Settings::load(settings::Settings::CONFIG_FILENAME)?;
 
-	rust_telemetry::init_otel(&settings.telemetry, "Hedwig", "2.0.0", "Hedwig")?;
+	rust_telemetry::init_otel(&settings.telemetry, "Hedwig", VERSION, "Hedwig")?;
 
 	info!("Launching with settings: {:?}", settings);
 
