@@ -149,11 +149,8 @@ pub async fn matrix_push(
 	Json(PushGatewayResponse { rejected })
 }
 
-/// Version of the crate
-const VERSION: &str = match option_env!("VERGEN_GIT_SEMVER") {
-	Some(version) => version,
-	None => env!("CARGO_PKG_VERSION"),
-};
+/// Version of the crate, as declared in `Cargo.toml`
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Struct holding shared state, settings and interfaces for the Hedwig router
 #[derive(Clone, FromRef, Debug)]
