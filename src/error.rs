@@ -97,8 +97,8 @@ impl From<serde_json::Error> for HedwigError {
 	}
 }
 
-impl From<a2::Error> for HedwigError {
-	fn from(err: a2::Error) -> Self {
+impl From<apns_h2::Error> for HedwigError {
+	fn from(err: apns_h2::Error) -> Self {
 		error!("apns error: {}", err);
 		Self { error: err.to_string(), errcode: ErrCode::APNSFailed }
 	}

@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use a2::{DefaultNotificationBuilder, NotificationBuilder, NotificationOptions, PushType};
+use apns_h2::{DefaultNotificationBuilder, NotificationBuilder, NotificationOptions, PushType};
 use firebae_cm::{
 	self, AndroidConfig, AndroidMessagePriority, AndroidNotification, ApnsConfig, MessageBody,
 };
@@ -265,25 +265,23 @@ pub async fn push_notification_apns(
 	let count = notification.counts.as_ref().and_then(|c| c.unread).unwrap_or_default();
 
 	let mut builder = DefaultNotificationBuilder::new()
-		.set_body(settings.hedwig.notification_body.clone().replace("<count>", &count.to_string()))
-		.set_sound(settings.hedwig.notification_sound.clone())
-		.set_title(
-			settings.hedwig.notification_title.clone().replace("<count>", &count.to_string()),
-		)
-		.set_badge(u32::from(count));
+		.body(settings.hedwig.notification_body.clone().replace("<count>", &count.to_string()))
+		.sound(settings.hedwig.notification_sound.clone())
+		.title(settings.hedwig.notification_title.clone().replace("<count>", &count.to_string()))
+		.badge(u32::from(count));
 
 	if settings.hedwig.apns_payload.mutable_content.is_some_and(|v| v == 1) {
-		builder = builder.set_mutable_content();
+		builder = builder.mutable_content();
 	}
 	if settings.hedwig.apns_payload.content_available.is_some_and(|v| v == 1) {
-		builder = builder.set_content_available();
+		builder = builder.content_available();
 	}
 	if let Some(category) = settings.hedwig.apns_payload.category.clone() {
-		builder = builder.set_category(category);
+		builder = builder.category(category);
 	}
 
 	let options = NotificationOptions {
-		apns_topic: settings.hedwig.apns_headers.apns_topic.clone(),
+		apns_topic: settings.hedwig.apns_headers.apns_topic.as_deref(),
 		apns_push_type: Some(settings.hedwig.apns_headers.apns_push_type.0),
 		..Default::default()
 	};
@@ -319,7 +317,7 @@ pub async fn push_notification_voip_apns(
 	}
 
 	let options = NotificationOptions {
-		apns_topic: Some(device.app_id.clone()),
+		apns_topic: Some(device.app_id.as_str()),
 		apns_push_type: Some(PushType::Voip),
 		..Default::default()
 	};

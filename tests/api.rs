@@ -19,7 +19,7 @@
 
 use std::path::PathBuf;
 
-use a2::{PushType, request::payload::Payload};
+use apns_h2::{PushType, request::payload::Payload};
 use async_trait::async_trait;
 use firebae_cm::MessageBody;
 use matrix_hedwig::{
@@ -48,7 +48,7 @@ struct FakeAPNSSender {}
 
 #[async_trait]
 impl APNSSender for FakeAPNSSender {
-	async fn send(&self, _payload: Payload) -> Result<(), HedwigError> {
+	async fn send(&self, _payload: Payload<'_>) -> Result<(), HedwigError> {
 		Ok(())
 	}
 }

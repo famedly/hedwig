@@ -25,7 +25,7 @@ use std::{
 	sync::Arc,
 };
 
-use a2::{
+use apns_h2::{
 	PushType,
 	request::payload::{Payload, PayloadLike},
 };
@@ -80,14 +80,14 @@ impl FcmSender for FakeFcmSender {
 
 #[derive(Debug)]
 struct FakeAPNSSender {
-	tx: mpsc::Sender<Payload>,
+	tx: mpsc::Sender<(String, String)>,
 }
 #[async_trait]
 impl APNSSender for FakeAPNSSender {
-	async fn send(&self, payload: Payload) -> Result<(), HedwigError> {
+	async fn send(&self, payload: Payload<'_>) -> Result<(), HedwigError> {
 		let should_fail = payload.device_token.contains("apns_fail_pls");
 
-		self.tx.send(payload).await.unwrap();
+		self.tx.send((payload.device_token.to_string(), payload.to_json_string()?)).await.unwrap();
 		if should_fail {
 			Err(HedwigError { error: "Bad Request".to_owned(), errcode: ErrCode::APNSFailed })
 		} else {
@@ -518,7 +518,7 @@ async fn normal_operation() -> Result<(), Box<dyn std::error::Error>> {
 		.await?;
 
 		let posted_message = match notify_via {
-			NotificationMethod::Apns => apns_rx.recv().await.unwrap().to_json_string()?,
+			NotificationMethod::Apns => apns_rx.recv().await.unwrap().1,
 			_ => serde_json::to_string(&fcm_rx.recv().await.unwrap())?,
 		};
 
@@ -639,10 +639,10 @@ async fn voip_push() -> Result<(), Box<dyn std::error::Error>> {
 	let resp = run_request(&mut service, msg).await?;
 	assert_eq!(&resp, "{\"rejected\":[]}");
 
-	let payload = apns_rx.recv().await.unwrap();
-	assert_eq!(payload.device_token, "voip_device_token");
+	let (device_token, payload) = apns_rx.recv().await.unwrap();
+	assert_eq!(device_token, "voip_device_token");
 
-	let json: Value = serde_json::from_str(&payload.to_json_string()?)?;
+	let json: Value = serde_json::from_str(&payload)?;
 	// id is a stable UUIDv5 derived from event_id (must be a valid UUID string,
 	// since the app parses it with UUID(uuidString:))
 	let expected_id =
@@ -687,8 +687,8 @@ async fn voip_push_no_sender_display_name_falls_back_to_room_name()
 	let resp = run_request(&mut service, msg).await?;
 	assert_eq!(&resp, "{\"rejected\":[]}");
 
-	let payload = apns_rx.recv().await.unwrap();
-	let json: Value = serde_json::from_str(&payload.to_json_string()?)?;
+	let (_device_token, payload) = apns_rx.recv().await.unwrap();
+	let json: Value = serde_json::from_str(&payload)?;
 	assert_eq!(json["nameCaller"], "My Room");
 	// No event_id: id must be a non-empty UUID string
 	assert!(json.get("id").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()));
@@ -731,9 +731,9 @@ async fn voip_push_without_top_level_notify_via_routes_to_apns()
 	let resp = run_request(&mut service, msg).await?;
 	assert_eq!(&resp, "{\"rejected\":[]}");
 
-	let payload = apns_rx.recv().await.unwrap();
-	assert_eq!(payload.device_token, "voip_device_token");
-	let json: Value = serde_json::from_str(&payload.to_json_string()?)?;
+	let (device_token, payload) = apns_rx.recv().await.unwrap();
+	assert_eq!(device_token, "voip_device_token");
+	let json: Value = serde_json::from_str(&payload)?;
 	assert_eq!(json["nameCaller"], "Alice");
 
 	Ok(())
@@ -775,8 +775,8 @@ async fn voip_push_uses_separate_voip_app_id() -> Result<(), Box<dyn std::error:
 	let resp = run_request(&mut service, msg).await?;
 	assert_eq!(&resp, "{\"rejected\":[]}");
 
-	let payload = apns_rx.recv().await.unwrap();
-	assert_eq!(payload.device_token, "voip_device_token");
+	let (device_token, _payload) = apns_rx.recv().await.unwrap();
+	assert_eq!(device_token, "voip_device_token");
 
 	Ok(())
 }
@@ -794,7 +794,7 @@ impl FcmSender for PanickingFcmSender {
 struct PanickingAPNSSender {}
 #[async_trait]
 impl APNSSender for PanickingAPNSSender {
-	async fn send(&self, _payload: Payload) -> Result<(), HedwigError> {
+	async fn send(&self, _payload: Payload<'_>) -> Result<(), HedwigError> {
 		panic!("Run for your lives!");
 	}
 }

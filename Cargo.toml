@@ -10,7 +10,7 @@ publish = false
 version = "2.2.0"
 
 [dependencies]
-a2 = { version = "0.10.0", git = "https://github.com/famedly/a2.git", branch = "thomast/owned-struct-params" }
+apns-h2 = { version = "0.11.0", default-features = false, features = ["openssl"] }
 async-trait = "0.1.89"
 axum = { version = "0.8.6", features = ["macros"] }
 axum-tracing-opentelemetry = "0.42.1"
