@@ -21,7 +21,7 @@
 
 use std::{fmt::Debug, fs::File, path::PathBuf};
 
-use a2::{Client, ClientConfig, Endpoint, request::payload::Payload};
+use apns_h2::{Client, ClientConfig, Endpoint, request::payload::Payload};
 use async_trait::async_trait;
 
 use crate::error::{ErrCode, HedwigError};
@@ -31,7 +31,7 @@ use crate::error::{ErrCode, HedwigError};
 #[async_trait]
 pub trait APNSSender: Debug {
 	/// Send off a message to APNS
-	async fn send(&self, payload: Payload) -> Result<(), HedwigError>;
+	async fn send(&self, payload: Payload<'_>) -> Result<(), HedwigError>;
 }
 
 /// Default implementation for APNSSender
@@ -69,7 +69,7 @@ impl APNSSenderImpl {
 
 #[async_trait]
 impl APNSSender for APNSSenderImpl {
-	async fn send(&self, payload: Payload) -> Result<(), HedwigError> {
+	async fn send(&self, payload: Payload<'_>) -> Result<(), HedwigError> {
 		let response = self
 			.client
 			.send(payload)

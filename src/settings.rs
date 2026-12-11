@@ -20,7 +20,7 @@
 
 use std::{fmt, net::IpAddr, path::PathBuf};
 
-use a2::PushType;
+use apns_h2::PushType;
 use config::{Config, ConfigError, Environment, File};
 use firebae_cm::{LightSettings, NotificationPriority, Visibility};
 use rust_telemetry::config::OtelConfig;
@@ -253,7 +253,7 @@ impl Hedwig {
 }
 
 /// We need this to implement the Deserialize trait for PushType
-/// Ideally, the Deserialize trait should be implemented in the a2 crate
+/// Ideally, the Deserialize trait should be implemented in the apns-h2 crate
 /// directly
 #[derive(Debug, Clone)]
 pub struct DeserializablePushType(pub PushType);
