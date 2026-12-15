@@ -151,10 +151,10 @@ We enforce a set of strict lints across the project, these can be found in `Carg
 
 The service API implements the `/health` check for the Docker containers.
 
-_IMPORTANT_: In order the Docker container to be able to perform the check, the image MUST provide the `curl` tool. If changing or updating the base image's version, please ensure the `curl` availability!
+The image comes with a `hedwig-healthcheck` executable which queries that endpoint, so the image does not need an http client such as `curl`. It checks the port given in the `SERVICE_PORT` environment variable (`7022` by default) and exits with a failure and an error message when the service does not answer with a success status.
 
 ```BASH
-curl -s http://localhost:7022/health || exit 1
+hedwig-healthcheck
 ```
 
 S. [Dockerfile](./Dockerfile) for details.
