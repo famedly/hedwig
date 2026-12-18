@@ -34,6 +34,8 @@ RUN apt-get update -qq -o Acquire::Languages=none && \
 RUN chmod -R g+rw /opt/matrix-hedwig && chgrp -R 0 /opt/matrix-hedwig
 WORKDIR /opt/matrix-hedwig
 COPY --from=builder /app/target/release/matrix-hedwig /usr/local/bin/matrix-hedwig
+# Fail the build instead of publishing an image whose binary cannot run
+RUN /usr/local/bin/matrix-hedwig --version
 CMD ["/usr/local/bin/matrix-hedwig"]
 ENV TZ=Etc/UTC
 # This port number should match the number set in `config.sample.yaml`
