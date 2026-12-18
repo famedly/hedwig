@@ -1403,6 +1403,7 @@ dependencies = [
  "opentelemetry_sdk 0.33.1",
  "prometheus",
  "regex",
+ "reqwest",
  "rust-telemetry",
  "serde",
  "serde_json",
