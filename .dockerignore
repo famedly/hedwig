@@ -1,0 +1,15 @@
+# Build output, rebuilt inside the builder stage anyway.
+/target
+/result
+/logs
+/.direnv
+
+# Local configuration and credentials, which must never end up in a layer
+.env
+config.yaml
+config.properties
+fcm-auth.json
+tokencache.json
+
+# `.git` is deliberately not ignored: `build.rs` uses `vergen-gitcl`,
+# to stamp the commit into the binary.

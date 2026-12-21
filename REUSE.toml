@@ -19,6 +19,7 @@ path = [
   "docker-compose.yml",
   ".codecov.yaml",
   ".config/nextest.toml",
+  ".dockerignore",
   ".gitignore",
   ".github/CODEOWNERS",
   ".github/dependabot.yml",

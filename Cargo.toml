@@ -10,7 +10,7 @@ publish = false
 version = "2.5.2"
 
 [dependencies]
-apns-h2 = { version = "0.11.0", default-features = false, features = ["openssl"] }
+apns-h2 = "0.11.0"
 async-trait = "0.1.89"
 axum = { version = "0.8.6", features = ["macros"] }
 axum-tracing-opentelemetry = "0.42.1"
@@ -18,7 +18,9 @@ color-eyre = "0.6.5"
 config = "0.15.18"
 firebae-cm = "0.5.0"
 futures = "0.3.31"
-gcp_auth = "0.13.0"
+# `aws-lc-rs` instead of the default `ring`, so that the binary carries a single crypto
+# implementation: `reqwest` uses aws-lc-rs and offer no way to opt out.
+gcp_auth = { version = "0.13.0", default-features = false, features = ["aws-lc-rs"] }
 opentelemetry = { version = "0.33.1", features = ["metrics"] }
 opentelemetry-prometheus = "0.33"
 opentelemetry_sdk = { version = "0.33.1", features = ["metrics", "rt-tokio"] }
